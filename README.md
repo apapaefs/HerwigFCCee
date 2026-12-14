@@ -8,6 +8,8 @@
 
 All three are off by default. The code also fixes two faults in `ShowerTree::clear()` that affect events whose shower is retried, and it adds a faster way to build Herwig. The readers of Les Houches event files, ThePEG's and the FxFx one, are also fixed for files whose events lack some of the processes the init block declares, or include processes it does not declare. They used to read past the end of their per-process arrays, which could give NaN or wrong cross sections. Both readers also normalise all processes of a file consistently, which corrects the cross sections of files with several processes for every IDWTUP. For ±1, as in the Les Houches accord, each process contributes the mean weight of its own events, but MadGraphReader normalises MadEvent files as one sample, since their processes appear in proportion to their cross sections. Files whose normalisation the init block and the events do not determine are rejected with an error, and so are events of processes that neither the init block declares nor the scan found. The readers' event cache, set with `CacheFileName`, now works. It used to stay empty, so the events were read from the event file as without it. The cache holds every event that passes the cuts, with all its weights, and the run generates the events from it. With a cache file the readers scan every event, whatever `MaxScan` says, so the cross sections are those of a full scan.
 
+In FxFx merging, Herwig matches the `npNLO` hardest shower jets to distinct matrix-element jets. The old matching loop mixed up the two jet indices and could read past the end of either list when their sizes differed. An extra matrix-element jet can go unmatched. If there are fewer than `npNLO` matrix-element jets, Herwig vetoes the event. The inclusive jet definition is unchanged.
+
 This is not an official Herwig release.
 
 ## Contents
@@ -90,4 +92,4 @@ Herwig run FCC-ee.run -N 1000
 
 ## Licence
 
-ThePEG and Herwig are distributed under version 3 of the GNU General Public License; see `COPYING` in each directory. This repository contains modified versions, changed in October and November 2026, and the commit history records the changes.
+ThePEG and Herwig are distributed under version 3 of the GNU General Public License; see `COPYING` in each directory. This repository contains modified versions, changed from October to December 2026, and the commit history records the changes.

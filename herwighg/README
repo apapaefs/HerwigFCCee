@@ -8,6 +8,15 @@ generator for high energy physics.
 The Herwig++ distribution contains an adapted version of LoopTools 2.6
 <http://www.feynarts.de/looptools/>. 
 
+FXFX JET MATCHING
+=================
+In FxFx merging, Herwig matches the npNLO hardest shower jets to distinct
+matrix-element jets. The old matching loop mixed up the two jet indices
+and could read past the end of either list when their sizes differed.
+An extra matrix-element jet can go unmatched. If there are fewer than
+npNLO matrix-element jets, Herwig vetoes the event. The inclusive jet
+definition is unchanged.
+
 BUILD AND INSTALL
 =================
 Please refer to https://herwig.hepforge.org/tutorials/ for detailed 
