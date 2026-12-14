@@ -408,77 +408,42 @@ bool FxFxHandler::showerHardProcessVeto() const {
     // Sort partonsToMatch_ from high to low pT.
     sort(partonsToMatch_.begin(),partonsToMatch_.end(),pTsortFunction);
 
-    // Count the number of jets.
-    int njets_found(pjet_.size());
-  
-    // If the number of jets found is not equal to the number of partons in the Born 
-    // (i.e., the number of partons in the S-event, or one less than the number of partons in an H-event), 
-    // the jets cannot be matched and the event has to be rejected. The number of partons in the Born is written in the event file with a name “npNLO” 
-    // if there are no jets to match and no jets have been found, do not veto. 
-    if(njets_found == 0 && npNLO_ == 0)  {  /*cout << "njets_found = " << njets_found << " and npNLO = " << npNLO_ << ", accepting" << endl;*/ return false; }
+    // Only the highest multiplicity sample allows extra shower jets.
+    if (npNLO_ < 0) return true;
+    const size_t nMatch = npNLO_;
+    if (pjet_.empty() && nMatch == 0) return false;
+    if (pjet_.size() < nMatch ||
+        (pjet_.size() > nMatch && npNLO_ != njets_)) return true;
 
-    //if the number of jets is smaller than npNLO -> reject the event.
-    if(njets_found < npNLO_) { /*cout << "njets_found = " << njets_found << " and npNLO = " << npNLO_ << ", rejecting" << endl;*/ return true; }
-    // For the maximum-multiplicity sample, the number of jets obtained does not have to be exactly equal to npNLO, it may also be larger; 
-    if(njets_found > npNLO_ && npNLO_ != njets_) { /*cout << "njets_found = " << njets_found << " and npNLO = " << npNLO_ << ", rejecting" << endl;*/ return true; }
-
-    // Create the matrix-element jets.
-    // Cluster also the partons at the hard-matrix element level into jets with the same algorithm as above, 
-    // but without the requirement of a minimal pT on the jets (or set it very small). 
-    // By construction, for S-events you should find exactly npNLO jets, while for the H-events it is either npNLO or npNLO+1.
-    // Cluster partonsToMatch_ into jets with FastJet.
     getFastJetsToMatch(rclus_);
-  
-    //int me_njets_found(pjetME_.size());
-  
-    // cout << "number of ME jets found = " << me_njets_found << "partons to match: " << partonsToMatch_.size() << endl;
+    if (pjetME_.size() < nMatch) return true;
 
-    // Match light progenitors to jets.
-    vector<int> jetToPartonMap(pjetME_.size(),-999);
-    Energy etmin(777e100*GeV);
-
-    // Match the jets.
-    // Try to match the “npNLO” hardest jets created post-shower with any of the jets pre-shower. Two jets are matched if the distance between them is smaller than 1.5*DeltaR. 
-    // If not all the npNLO hardest shower jets are matched the event has to be rejected.
-    // Note that if the current event does not belong to the maximum multiplicity sample, this means that all the shower jets need to be matched, because the requirement above already rejects 
-    // events that do not have npNLO shower jets.
-    // For those events, at the level of the matrix elements there can either be npNLO or npNLO+1 matrix-element jets, depending on S- or H-events and the kinematics of those partons.
-    // Still only the shower jets need to be matched, so an event should not be rejected if a matrix-element jet cannot be matched.
-    // For each parton, starting with the hardest one ...
-    for(int ixx=0; ixx<npNLO_; ixx++) {
-      // ... loop over all jets not already matched.
-      double DRmin(777e100);
-      int    jetIndexForDRmin(-999);
-      for(unsigned int jxx=0; jxx<pjetME_.size(); jxx++) {
-        // ... and tag closest of the remaining ones
-        double DRpartonJet(partonJetDeltaR(pjetME_[ixx],pjet_[jxx]));
-        if(jetToPartonMap[jxx]<0&&DRpartonJet<DRmin) {
-          DRmin=DRpartonJet;
-          jetIndexForDRmin=jxx;
+    // getFastJets orders the shower jets by decreasing ET. Match each
+    // leading jet to the closest unused matrix-element jet. An H-event
+    // can have an extra matrix-element jet that need not be matched.
+    vector<bool> usedME(pjetME_.size(), false);
+    for (size_t shower = 0; shower < nMatch; ++shower) {
+      size_t closest = pjetME_.size();
+      double bestDR = rclus_ * rclusfactor_;
+      for (size_t me = 0; me < pjetME_.size(); ++me) {
+        if (usedME[me]) continue;
+        const double dr = partonJetDeltaR(pjetME_[me], pjet_[shower]);
+        if (dr < bestDR) {
+          bestDR = dr;
+          closest = me;
         }
       }
-      // If the parton-jet distance is less than the matching
-      // distance, the parton and jet match.
-      if(DRmin<rclus_*rclusfactor_&&jetIndexForDRmin>=0) {
-        jetToPartonMap[jetIndexForDRmin]=ixx;
-        if(ixx==0||etjet_[jetIndexForDRmin]<etmin)
-          etmin=etjet_[jetIndexForDRmin]; 
-        // Otherwise this parton is not matched so veto the event.
-      } else return true;
+      if (closest == pjetME_.size()) return true;
+      usedME[closest] = true;
     }
 
-    // Veto events where matched jets are softer than non-matched ones,
-    // in the inclusive (highestMultiplicity_ = true) mode, unless we
-    // are dealing with NLO input events.
-    if(npNLO_ == njets_ && vetoSoftThanMatched_) {
-      //cout << "highest mult. event being tested for softer jets than matched..." << endl;
-      for(unsigned int iyy=0; iyy<pjet_.size(); iyy++) {
-        //cout << "etjet_[iyy] = " << etjet_[iyy]/GeV << endl;
-        if(jetToPartonMap[iyy]<0&&etmin<etjet_[iyy]) { /*cout << "VETO!" << endl;*/ return true; }
-      }
+    // Only shower jets after the first nMatch are unmatched.
+    if (npNLO_ == njets_ && vetoSoftThanMatched_ && nMatch > 0) {
+      const Energy etmin = etjet_[nMatch - 1];
+      for (size_t shower = nMatch; shower < etjet_.size(); ++shower)
+        if (etjet_[shower] > etmin) return true;
     }
 
-  
     if(!vetoHeavyQ_) {
       //cout << "no heavy quark decay product veto!" << endl;
       return false;
